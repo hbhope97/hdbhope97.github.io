@@ -1,0 +1,41 @@
+# Drop this single file into .github/workflows/ on the default branch.
+# No checkout, secrets, deployment, external services or repository writes required.
+name: '🎨 Actions UI Gallery'
+run-name: '🎨 Gallery / ${{ inputs.scenario }} / #${{ github.run_number }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      report_title:
+        description: '📝 Text field — title of the sample report (non-sensitive text)'
+        type: string
+        default: 'Platform health report'
+        required: true
+      scenario:
+        description: '🎭 Dropdown — choose the final workflow outcome'
+        type: choice
+        options:
+          - success
+          - warning
+          - failure
+        default: warning
+        required: true
+      sample_count:
+        description: '🔢 Number field — number of sample rows (1–50)'
+        type: number
+        default: 12
+        required: true
+      optional_job:
+        description: '☑ Checkbox — include the optional analysis job'
+        type: boolean
+        default: true
+      target_environment:
+        description: '🌐 Environment selector — optional, display only; no deployment'
+        type: environment
+        required: false
+      show_renderer_probes:
+        description: '🧩 Include experimental Markdown renderer examples'
+        type: boolean
+        default: true
+
+# These permissions apply to the token inside the workflow, not to who may run it.
