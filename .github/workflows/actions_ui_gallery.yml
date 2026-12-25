@@ -39,3 +39,430 @@ on:
         default: true
 
 # These permissions apply to the token inside the workflow, not to who may run it.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  start:
+    name: '01 · 🧭 Start and input gallery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      count: ${{ steps.setup.outputs.count }}
+    steps:
+      - name: 'Validate inputs and show the selected values'
+        id: setup
+        env:
+          REPORT_TITLE: ${{ inputs.report_title }}
+          SCENARIO: ${{ inputs.scenario }}
+          SAMPLE_COUNT: ${{ inputs.sample_count }}
+          OPTIONAL_JOB: ${{ inputs.optional_job }}
+          TARGET_ENV: ${{ inputs.target_environment }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from decimal import Decimal, InvalidOperation
+          from pathlib import Path
+          # Input is passed via environment, never evaluated as shell source.
+          def text(value):
+              return ''.join(c if c.isalnum() or c == ' ' else f'&#{ord(c)};' for c in value[:200])
+          try:
+              requested = Decimal(os.environ['SAMPLE_COUNT'])
+              count = int(min(50, max(1, requested))) if requested.is_finite() else 12
+          except (InvalidOperation, ValueError):
+              count = 12
+          print(f'Generating {count} synthetic records.')
+          print('::notice title=Gallery opened::Everything in this demo is synthetic.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print(f'count={count}', file=out)
+          fields = [('Text', os.environ['REPORT_TITLE']), ('Choice', os.environ['SCENARIO']),
+                    ('Number (normalized)', str(count)), ('Boolean', os.environ['OPTIONAL_JOB']),
+                    ('Environment', os.environ['TARGET_ENV'] or '(none selected)')]
+          rows = '\n'.join(f'| {name} | {text(value)} |' for name, value in fields)
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          Path(os.environ['GITHUB_STEP_SUMMARY']).write_text(f'''# 🎨 Actions UI Gallery
+
+          > [!NOTE]
+          > A demonstration of the job graph, the manual run form, Markdown summaries, logs, annotations and artifacts. All metrics and records are synthetic.
+
+          **Run #{os.environ['GITHUB_RUN_NUMBER']}** · Attempt {os.environ['GITHUB_RUN_ATTEMPT']} · [Open this run]({run_url})
+
+          ## Form submissions
+
+          | Type | Selected value |
+          |:--|:--|
+          {rows}
+
+          The environment selector is informational. No environment is deployed to, and no environment secrets are accessed.
+          '''.replace('\n          ', '\n'), encoding='utf-8')
+          PY
+      - name: 'Show a timed step and progress output'
+        run: |
+          echo '::group::Preparing demonstration'
+          for i in 1 2 3 4 5; do
+            printf 'Progress: %d/5 (%d%%)\n' "$i" "$((i * 20))"
+            sleep 1
+          done
+          echo '::endgroup::'
+
+  markdown:
+    name: '02 · 🖼️ Markdown and HTML gallery'
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 'Typography, lists, links and safe HTML'
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MD'
+          # 🖼️ Rendering gallery
+
+          ## Typography and inline formatting
+
+          **Bold** · *Italic* · ~~Strikethrough~~ · `inline code` · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> · H<sub>2</sub>O · x<sup>2</sup>
+
+          ### Lists and tasks
+
+          - Unordered list item
+            - Nested list item
+            - Another nested item
+          - Second top-level item
+
+          1. Prepare the report
+          2. Review the sample data
+          3. Download the artifact
+
+          - [x] Summary generated
+          - [x] Example checks displayed
+          - [ ] Illustrative unchecked task (not an executable control)
+
+          ### Links, quotes and separators
+
+          [GitHub Actions documentation](https://docs.github.com/en/actions) · [Markdown reference](https://docs.github.com/en/get-started/writing-on-github)
+
+          > A blockquote can highlight a result or a design decision.
+
+          ---
+
+          ### Tables and alignment
+
+          | Component | Status | Latency | Coverage |
+          |:--|:--:|--:|--:|
+          | API | ✅ | 148 ms | 96% |
+          | Worker | ✅ | 221 ms | 92% |
+          | Cache | ⚠️ | 38 ms | 85% |
+          | Archive | ⏭️ | — | — |
+
+          <table>
+            <thead><tr><th colspan="2">HTML table with a spanning header</th></tr></thead>
+            <tbody><tr><td>Availability</td><td><strong>99.9%</strong></td></tr><tr><td>Region</td><td>Demo region</td></tr></tbody>
+          </table>
+
+          <details>
+          <summary>Click to reveal nested Markdown and a JSON example</summary>
+
+          - A detail row inside a collapsed disclosure.
+          - A second row.
+
+          ```json
+          {"component":"api","status":"healthy","latency_ms":148}
+          ```
+
+          <details>
+          <summary>Nested disclosure</summary>
+
+          You can expand this independently.
+
+          </details>
+          </details>
+
+          ### Inline code and syntax highlighting
+
+          ```python
+          def score(passed, total):
+              return round(100 * passed / total, 2)
+          ```
+
+          ```diff
+          - Previous result: 88%
+          + Current result: 96%
+          ```
+
+          ### Text-based visualizations
+
+          | Metric | Progress | Value |
+          |:--|:--|--:|
+          | API | 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ | 90% |
+          | Worker | 🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜ | 70% |
+          | Cache | 🟨🟨🟨🟨⬜⬜⬜⬜⬜⬜ | 40% |
+
+          These bars use Unicode, so they require no JavaScript, CSS or external service.
+          MD
+      - name: 'Alert styles and renderer compatibility probes'
+        if: ${{ inputs.show_renderer_probes }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MD'
+          ## 🧪 Renderer compatibility gallery
+
+          The following are supported by GitHub Markdown in various surfaces; some may render as plain text or code in Actions summaries. This section makes the difference visible.
+
+          > [!NOTE]
+          > Supplementary information.
+
+          > [!TIP]
+          > Expand the disclosure in the preceding section.
+
+          > [!IMPORTANT]
+          > A sample important message.
+
+          > [!WARNING]
+          > A sample warning message.
+
+          > [!CAUTION]
+          > A sample caution message.
+
+          **Mermaid diagram probe**
+
+          ```mermaid
+          flowchart LR
+            A[Input] --> B[Process]
+            B --> C{Valid?}
+            C -->|Yes| D[Report]
+            C -->|No| E[Review]
+          ```
+
+          **Math probe:** $\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$
+
+          **Image probe (public static image):**
+
+          <img src="https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png" alt="GitHub mark" width="64">
+
+          ### Unsupported as a native summary app
+
+          Arbitrary forms, scripts, custom styling and live JS widgets are not part of the summary interface. The downloadable HTML gallery demonstrates them separately in a browser.
+          MD
+
+  checks:
+    name: '03 · 🔬 ${{ matrix.component }}'
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - component: API
+            latency: 148
+            coverage: 96
+          - component: Worker
+            latency: 221
+            coverage: 92
+          - component: Cache
+            latency: 38
+            coverage: 85
+    steps:
+      - name: 'Collapsible groups, colored log lines and annotations'
+        env:
+          COMPONENT: ${{ matrix.component }}
+          LATENCY: ${{ matrix.latency }}
+          COVERAGE: ${{ matrix.coverage }}
+        run: |
+          echo "::group::$COMPONENT · Configuration"
+          printf 'Component: %s\nLatency: %s ms\n' "$COMPONENT" "$LATENCY"
+          echo '::endgroup::'
+          echo "::group::$COMPONENT · Simulated checks"
+          printf '\033[36mINFO\033[0m Starting check\n'
+          sleep 1
+          printf '\033[32mPASS\033[0m Basic connectivity\n'
+          printf '\033[33mSAMPLE\033[0m Coverage: %s%%\n' "$COVERAGE"
+          echo '::endgroup::'
+          echo "::notice title=$COMPONENT complete::Simulated component check finished."
+          echo '::debug::This message is visible when step debug logging is enabled.'
+      - name: 'Demonstrate masked log values'
+        run: |
+          example='DEMO-NOT-A-REAL-SECRET-4981'
+          echo "::add-mask::$example"
+          echo "The fictional value is masked by the runner: $example"
+      - name: 'Write the component dashboard'
+        env:
+          COMPONENT: ${{ matrix.component }}
+          LATENCY: ${{ matrix.latency }}
+          COVERAGE: ${{ matrix.coverage }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<MD
+          ## 🔬 $COMPONENT
+
+          | Metric | Simulated result |
+          |:--|--:|
+          | Response time | $LATENCY ms |
+          | Coverage | $COVERAGE% |
+          | Check result | ✅ Passed |
+          MD
+
+  optional:
+    name: '04 · 🧮 Optional analysis'
+    needs: start
+    if: ${{ inputs.optional_job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 'Show a successful conditional job'
+        run: |
+          echo 'Optional analysis ran because the checkbox was selected.'
+          echo '### 🧮 Optional analysis completed' >> "$GITHUB_STEP_SUMMARY"
+
+  quality:
+    name: '05 · 🚦 Outcome simulator'
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 'Emit a notice'
+        run: echo '::notice title=Quality gate::All quality-check data is simulated.'
+      - name: 'Emit a warning annotation'
+        if: ${{ inputs.scenario != 'success' }}
+        run: |
+          echo '::warning file=.github/workflows/actions-ui-gallery.yml,line=1,col=1,title=Sample warning::This annotation is deliberately generated.'
+      - name: 'Tolerate a deliberately unsuccessful step'
+        if: ${{ inputs.scenario == 'warning' }}
+        id: tolerated
+        continue-on-error: true
+        run: |
+          echo 'Simulating a non-blocking failed command (continue-on-error).'
+          exit 1
+      - name: 'Emit an error and fail the job'
+        if: ${{ inputs.scenario == 'failure' }}
+        run: |
+          echo '::error title=Intentional demo failure::You selected the failure scenario.'
+          exit 1
+      - name: 'Summarize the outcome even after failure'
+        if: ${{ always() }}
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+          TOLERATED_OUTCOME: ${{ steps.tolerated.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<MD
+          ## 🚦 Outcome simulator
+
+          | Property | Value |
+          |:--|:--|
+          | Scenario | $SCENARIO |
+          | Tolerated step outcome | ${TOLERATED_OUTCOME:-not run} |
+          | Job status at summary step | $JOB_STATUS |
+          MD
+
+  finish:
+    name: '06 · 📊 Final dashboard and downloads'
+    needs: [start, markdown, checks, optional, quality]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 'Combine results and create report files'
+        env:
+          REPORT_TITLE: ${{ inputs.report_title }}
+          SAMPLE_COUNT: ${{ needs.start.outputs.count }}
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import csv, html, json, os
+          from pathlib import Path
+          p = Path('gallery-output')
+          p.mkdir(exist_ok=True)
+          count = int(os.environ['SAMPLE_COUNT'] or 12)
+          rows = [{'id': f'CHK-{i:03}', 'component': ['API','Worker','Cache'][i%3],
+                   'latency_ms': 30+(i*37)%240, 'status': 'Review' if i%5==0 else 'Pass'}
+                  for i in range(1, count+1)]
+          results = {k: v['result'] for k,v in json.loads(os.environ['JOB_RESULTS']).items()}
+          title = os.environ['REPORT_TITLE'][:200]
+          safe_title = html.escape(title)
+          passed = sum(r['status']=='Pass' for r in rows)
+          (p/'results.json').write_text(json.dumps({'title':title,'synthetic':True,'jobs':results,'records':rows}, indent=2))
+          with (p/'results.csv').open('w', newline='') as f:
+              w=csv.DictWriter(f,fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+          symbols = {'success':'✅','failure':'❌','skipped':'⏭️','cancelled':'🚫'}
+          statuses = '\n'.join(f'| {k} | {symbols.get(v,"•")} {v} |' for k,v in results.items())
+          bar = '🟩'*round(10*passed/count)+'⬜'*(10-round(10*passed/count))
+          summary = f'''# 📊 Final dashboard
+
+          **Synthetic sample records:** {count} · **Pass:** {passed} · **Review:** {count-passed}
+
+          {bar} **{passed/count:.0%}** sample pass rate
+
+          ## Actual workflow job conclusions
+
+          | Job | Conclusion |
+          |:--|:--|
+          {statuses}
+
+          ## Downloads
+
+          See the artifacts section or the direct link in the next summary. The ZIP includes JSON, CSV, Markdown, SVG and a standalone interactive HTML report.
+
+          The chart data is fictional; the job conclusions above come from the real workflow run.
+          '''.replace('\n          ', '\n')
+          Path(os.environ['GITHUB_STEP_SUMMARY']).write_text(summary, encoding='utf-8')
+          (p/'report.md').write_text(summary, encoding='utf-8')
+          # Accurate static SVG graphic; open after downloading the ZIP.
+          (p/'chart.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="160" viewBox="0 0 600 160"><rect width="600" height="160" rx="14" fill="#f4f6fa"/><text x="24" y="35" font-family="sans-serif" font-size="20" fill="#17243a">Synthetic pass rate — {passed/count:.0%}</text><rect x="24" y="60" width="552" height="36" rx="8" fill="#d9e0ed"/><rect x="24" y="60" width="{552*passed/count:.1f}" height="36" rx="8" fill="#218356"/><text x="24" y="130" font-family="sans-serif" font-size="16" fill="#17243a">{passed} passed / {count} records</text></svg>')
+          # The HTML file is a real web report, not executable inside the GitHub summary.
+          tr = ''.join(f'<tr><td>{r["id"]}</td><td>{r["component"]}</td><td>{r["latency_ms"]}</td><td>{r["status"]}</td></tr>' for r in rows)
+          page = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Actions gallery report</title>
+          <style>
+          *{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#f1f5f9;color:#17243a;max-width:1000px;margin:auto;padding:32px}h1{font-size:30px;margin-bottom:8px}.muted{color:#52647c}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0}.card,section{background:white;border:1px solid #dce5ef;border-radius:14px;padding:20px}.card strong{display:block;font-size:32px;margin-top:6px}.toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}input,select,button{font:inherit;padding:10px 12px;border:1px solid #b6c5d6;border-radius:8px;background:white}button{background:#1958a5;color:white;cursor:pointer}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #e1e8f0}th{background:#edf3fa}img{width:100%;max-width:600px}progress{width:100%;height:20px}details{margin-top:20px}@media(max-width:550px){body{padding:14px}.cards{grid-template-columns:1fr}.card,section{padding:12px}th,td{padding:6px}}
+          </style><h1>__TITLE__</h1><p class="muted">Synthetic data · Offline interactive artifact</p>
+          <div class="cards"><div class="card">Records<strong>__COUNT__</strong></div><div class="card">Passed<strong>__PASS__</strong></div><div class="card">Review<strong>__REVIEW__</strong></div></div>
+          <section><h2>Sample checks</h2><label for="progress">Pass rate</label><progress id="progress" value="__PASS__" max="__COUNT__"></progress><img src="chart.svg" alt="Static pass-rate chart">
+          <div class="toolbar"><input id="search" type="search" placeholder="Filter records" aria-label="Filter records"><select id="status" aria-label="Filter status"><option value="">All statuses</option><option>Pass</option><option>Review</option></select><button id="sort" type="button">Sort by latency</button><a href="results.csv" download>CSV</a> <a href="results.json" download>JSON</a></div>
+          <p id="visible" aria-live="polite"></p><table><thead><tr><th>ID</th><th>Component</th><th>Latency (ms)</th><th>Status</th></tr></thead><tbody id="records">__ROWS__</tbody></table>
+          <details><summary>About this report</summary><p>This downloaded report can execute JavaScript locally. Native GitHub Actions summaries cannot provide these controls.</p></details></section>
+          <script>const body=document.getElementById('records'),query=document.getElementById('search'),status=document.getElementById('status');let ascending=true;function filter(){let n=0;for(const r of body.rows){r.hidden=!(r.textContent.toLowerCase().includes(query.value.toLowerCase())&&(!status.value||r.cells[3].textContent===status.value));n+=!r.hidden}document.getElementById('visible').textContent=n+' visible records'}query.addEventListener('input',filter);status.addEventListener('change',filter);document.getElementById('sort').addEventListener('click',()=>{const rs=[...body.rows].sort((a,b)=>(Number(a.cells[2].textContent)-Number(b.cells[2].textContent))*(ascending?1:-1));rs.forEach(r=>body.append(r));ascending=!ascending;});filter();</script></html>'''
+          # Replace fixed placeholders in one pass, so user-entered text never becomes a template.
+          import re
+          values={'TITLE':safe_title,'COUNT':str(count),'PASS':str(passed),'REVIEW':str(count-passed),'ROWS':tr}
+          page=re.sub(r'__(TITLE|COUNT|PASS|REVIEW|ROWS)__',lambda m:values[m[1]],page)
+          (p/'index.html').write_text(page, encoding='utf-8')
+          PY
+      - name: 'Upload the interactive dashboard and data'
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-gallery-report-${{ github.run_attempt }}
+          path: gallery-output/
+          retention-days: 3
+          if-no-files-found: error
+      - name: 'Show direct artifact link and metadata'
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<MD
+          ## 📦 Artifact gallery
+
+          **[Download the complete report ZIP]($ARTIFACT_URL)**
+
+          | File | Purpose |
+          |:--|:--|
+          | index.html | Interactive browser report (filter, sort, links, progress, details) |
+          | results.csv | Spreadsheet-compatible data |
+          | results.json | Structured report and actual job outcomes |
+          | chart.svg | Standalone chart image |
+          | report.md | Markdown version of the final dashboard |
+
+          <details><summary>Artifact metadata</summary>
+
+          ID: $ARTIFACT_ID
+
+          SHA-256: $ARTIFACT_DIGEST
+
+          Expected retention: 3 days, subject to repository policy.
+
+          </details>
+
+          Extract the ZIP and open **index.html** in your browser to explore the offline report.
+          MD
