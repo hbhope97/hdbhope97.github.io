@@ -1,0 +1,41 @@
+name: '🎨 Actions UI Showcase'
+run-name: '🎨 UI showcase · ${{ inputs.theme }} · #${{ github.run_number }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      theme:
+        description: 'Choose a showcase theme'
+        type: choice
+        options: [Ocean, Forest, Sunset]
+        default: Ocean
+      show_warning:
+        description: 'Show a sample warning annotation'
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  welcome:
+    name: '👋 Welcome'
+    runs-on: ubuntu-latest
+    steps:
+      - name: '✨ Create the overview'
+        env:
+          THEME: ${{ inputs.theme }}
+          SHOW_WARNING: ${{ inputs.show_warning }}
+        run: |
+          echo '::notice title=Welcome to the showcase::All results and metrics in this run are fictional.'
+          if [ "$SHOW_WARNING" = 'true' ]; then
+            echo '::warning title=Example warning::This is a demonstration annotation, not a real problem.'
+          fi
+          {
+            echo '# 🎨 GitHub Actions UI Showcase'
+            echo
+            echo '> [!NOTE]'
+            echo '> This workflow is a visual demo. The results below are fictional.'
+            echo
+            echo "**Theme:** $THEME  |  **Run:** #$GITHUB_RUN_NUMBER  |  **Triggered by:** @$GITHUB_ACTOR"
+            echo
+            echo '## 📊 Example dashboard'
